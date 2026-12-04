@@ -140,6 +140,17 @@ nav.tabs button.on{color:var(--ink);font-weight:600}
 .set-sec{margin-bottom:16px}
 .set-sec:last-child{margin-bottom:0}
 .btn-col{display:flex;flex-direction:column;gap:10px}
+.badge{display:inline-block;font-size:11px;line-height:1.5;padding:0 6px;border-radius:6px;background:var(--soft);color:var(--muted);margin-left:6px;font-weight:600;vertical-align:2px}
+.badge.open{background:var(--x-bg);color:var(--x)}.badge.fund{background:var(--in-bg);color:var(--in)}
+.hero-sub{font-size:13px;margin-top:8px;opacity:.85;display:flex;flex-wrap:wrap;gap:4px 14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+.box .lbl{margin-bottom:4px}
+.box-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+.hint.bad{color:var(--out)}
+.kv{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;font-size:14px;font-variant-numeric:tabular-nums;margin:10px 0}
+.kv b{font-weight:600}
+.result{background:var(--soft);border-radius:12px;padding:10px 12px;font-weight:600;margin-top:10px}
 </style>
 </head>
 <body>
@@ -192,6 +203,22 @@ function call(fn, ...args) {
   }
   return new Promise((res, rej) => setTimeout(() => { try { res(JSON.parse(JSON.stringify(Mock[fn](...args)))); } catch (e) { rej(e); } }, 150));
 }
+/* 基金與分帳的計算規則（網頁、模擬資料、後端 Code.gs 用同一套） */
+// 這筆對基金的影響：AI 收入進基金；從基金出的支出扣基金；基金支出的核銷款回補基金
+function contrib(o) {
+  if (o.type === T.IN) return o.amount;
+  if (o.type === T.OUT && o.src === '基金') return -(o.amount - (o.reimb || 0));
+  return 0;
+}
+// 個人先墊的支出：另一人應給先墊的人多少（平分實際成本；核銷款誰收到就算誰的）
+function owed(o) {
+  if (o.type !== T.OUT || o.src === '基金') return 0;
+  const R = o.reimb || 0;
+  return (o.amount + R) / 2 - (!o.reimbTo || o.reimbTo === o.who ? R : 0);
+}
+const openAmt = o => owed(o) - (o.settled || 0); // >0：另一人還要給先墊的人；<0：先墊的人要退錢
+const isOpen = o => o.type === T.OUT && o.src !== '基金' && Math.abs(openAmt(o)) >= 1;
+
 const Mock = {
   db() { return LS.get('mockdb', { pass: null, config: null, records: [], log: [] }); },
   put(d) { LS.set('mockdb', d); },
@@ -199,14 +226,34 @@ const Mock = {
   cfg(d) { return d.config || { people: ['我', '夥伴'], channels: ['小雞上工', 'LINE貼圖', '蝦皮分潤'], categories: ['設備', '廣告', '材料', '交通', '其他'], goal: 0 }; },
   api_status() { return { hasPass: !!this.db().pass }; },
   api_setPass(o, n) { const d = this.db(); n = String(n).trim(); if (n.length < 4) throw new Error('密碼至少 4 個字'); if (d.pass && String(o) !== d.pass) throw new Error('AUTH'); d.pass = n; this.put(d); return true; },
-  api_load(p) { const d = this.db(); this.auth(d, p); return { config: this.cfg(d), records: d.records.filter(r => !r.deleted), sheetUrl: '' }; },
+  api_load(p) { const d = this.db(); this.auth(d, p); return { config: this.cfg(d), records: d.records.filter(r => !r.deleted), sheetUrl: '', version: 2 }; },
   api_save(p, rec, by) {
-    const d = this.db(); this.auth(d, p); const t = nowLocal();
-    const c = { type: rec.type, datetime: rec.datetime, who: rec.who, amount: Math.round(+rec.amount), tag: rec.tag || '', note: rec.note || '', receipt: rec.receipt || '' };
+    const d = this.db(); this.auth(d, p); const t = nowLocal(); const isOut = rec.type === T.OUT;
+    const c = { type: rec.type, datetime: rec.datetime, who: rec.who, amount: Math.round(+rec.amount), tag: rec.tag || '', note: rec.note || '', receipt: rec.receipt || '',
+      src: isOut ? (rec.src === '基金' ? '基金' : '個人') : '', reimb: isOut ? Math.max(0, Math.round(+rec.reimb || 0)) : 0, reimbTo: isOut ? (rec.reimbTo || '') : '' };
     if (!(c.amount > 0)) throw new Error('金額要大於 0');
-    if (rec.id) { const i = d.records.findIndex(r => r.id === rec.id); const before = d.records[i]; const after = Object.assign({}, before, c, { updatedAt: t }); d.records[i] = after; d.log.push({ time: t, by, action: '修改', id: rec.id, before: JSON.stringify(before), after: JSON.stringify(after) }); this.put(d); return after; }
-    const o = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, c, { createdAt: t, createdBy: by, updatedAt: t });
-    d.records.push(o); d.log.push({ time: t, by, action: '新增', id: o.id, before: '', after: JSON.stringify(o) }); this.put(d); return o;
+    if (c.reimb > c.amount) throw new Error('核銷金額不能超過支出金額');
+    if (!c.reimb) c.reimbTo = ''; else if (!c.reimbTo) c.reimbTo = c.who;
+    const i = rec.id ? d.records.findIndex(r => r.id === rec.id) : -1;
+    const before = i >= 0 ? d.records[i] : null;
+    const after = before ? Object.assign({}, before, c, { updatedAt: t })
+      : Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, c, { createdAt: t, createdBy: by, updatedAt: t, settled: 0 });
+    if (rec.settle === 'now') after.settled = owed(after); else if (rec.settle === 'clear') after.settled = 0;
+    if (after.type !== T.OUT || after.src === '基金') after.settled = 0;
+    if (after.type === T.OUT && after.src === '基金') {
+      const goal = +this.cfg(d).goal || 0;
+      const base = d.records.filter(r => !r.deleted && r.id !== rec.id).reduce((s, r) => s + contrib(r), 0);
+      const fb = base + (before ? contrib(before) : 0), fa = base + contrib(after);
+      if (fa < goal && fa < fb) throw new Error(`基金不夠：這筆最多只能用 ${Math.max(0, base - goal + after.reimb).toLocaleString()} 元（動用後要保留目標 ${goal.toLocaleString()} 元）。請改成個人先墊`);
+    }
+    if (before) d.records[i] = after; else d.records.push(after);
+    d.log.push({ time: t, by, action: before ? (rec.settle === 'now' ? '已平分' : rec.settle === 'clear' ? '取消已平分' : '修改') : '新增', id: after.id, before: before ? JSON.stringify(before) : '', after: JSON.stringify(after) });
+    this.put(d); return after;
+  },
+  api_settleAll(p, by) {
+    const d = this.db(); this.auth(d, p); let n = 0;
+    d.records.forEach(r => { if (!r.deleted && isOpen(r)) { const b = JSON.stringify(r); r.settled = owed(r); d.log.push({ time: nowLocal(), by, action: '一鍵結清', id: r.id, before: b, after: JSON.stringify(r) }); n++; } });
+    this.put(d); return n;
   },
   api_delete(p, id, by) { const d = this.db(); this.auth(d, p); const r = d.records.find(r => r.id === id); if (r) { r.deleted = 'Y'; d.log.push({ time: nowLocal(), by, action: '刪除', id, before: JSON.stringify(r), after: '' }); } this.put(d); return true; },
   api_history(p, id) { const d = this.db(); this.auth(d, p); return d.log.filter(l => l.id === id); },
@@ -214,7 +261,7 @@ const Mock = {
     const d = this.db(); this.auth(d, p); const prev = this.cfg(d);
     const people = [...new Set(cfg.people.map(s => String(s).trim()).filter(Boolean))]; if (people.length !== 2) throw new Error('需要兩個不同的名字');
     const ren = {}; prev.people.forEach((o, i) => { if (o !== people[i]) ren[o] = people[i]; });
-    d.records.forEach(r => { if (ren[r.who]) r.who = ren[r.who]; if (r.type === '轉帳' && ren[r.tag]) r.tag = ren[r.tag]; });
+    d.records.forEach(r => { if (ren[r.who]) r.who = ren[r.who]; if (r.type === '轉帳' && ren[r.tag]) r.tag = ren[r.tag]; if (ren[r.reimbTo]) r.reimbTo = ren[r.reimbTo]; });
     d.config = { people, channels: [...new Set(cfg.channels)], categories: [...new Set(cfg.categories)], goal: Math.max(0, Math.round(+cfg.goal || 0)) };
     this.put(d); return d.config;
   },
@@ -233,7 +280,7 @@ const S = {
 
 async function load() {
   const d = await call('api_load', S.pass);
-  S.config = d.config; S.records = d.records; S.sheetUrl = d.sheetUrl;
+  S.config = d.config; S.records = d.records; S.sheetUrl = d.sheetUrl; S.oldBackend = !(d.version >= 2);
 }
 const isAuthErr = e => /AUTH/.test(String(e && e.message || e));
 const errMsg = e => String(e && e.message || e).replace(/^Error:\s*/, '');
@@ -263,12 +310,32 @@ function calc(recs) {
   }
   return { inc, out, net: inc - out, per };
 }
-// 兩人平分基金：每人應持有 net/2，多拿的人要給另一人
-function settlement(c) {
+// 整本帳：基金、各自保管多少、支出分帳的欠款、拆夥試算
+function ledger() {
   const [a, b] = S.config.people;
-  const d = Math.round(c.per[a].held - c.net / 2);
-  if (Math.abs(d) < 1) return null;
-  return d > 0 ? { from: a, to: b, amt: d } : { from: b, to: a, amt: -d };
+  const per = {}; const P = n => per[n] || (per[n] = { earned: 0, custody: 0, pos: 0 });
+  P(a); P(b);
+  let fund = 0, open = 0;
+  for (const r of S.records) {
+    fund += contrib(r);
+    if (r.type === T.IN) { P(r.who).earned += r.amount; P(r.who).custody += r.amount; }
+    else if (r.type === T.OUT) {
+      if (r.src === '基金') { P(r.who).custody -= r.amount; if (r.reimb) P(r.reimbTo || r.who).custody += r.reimb; }
+      else if (isOpen(r)) { const x = openAmt(r); P(r.who).pos += x; P(other(r.who)).pos -= x; open++; }
+    } else if (r.type === T.X) { P(r.who).pos += r.amount; P(r.tag).pos -= r.amount; } // 舊版的結算轉帳
+  }
+  const goal = +S.config.goal || 0;
+  const d = Math.round(per[a].pos);
+  const debt = Math.abs(d) < 1 ? null : d > 0 ? { from: b, to: a, amt: d } : { from: a, to: b, amt: -d };
+  // 拆夥規則：兩人賺的相差超過 2,000 依比例分，2,000 以內平分
+  const ea = per[a].earned, eb = per[b].earned, diff = Math.abs(ea - eb);
+  const byRatio = diff > 2000 && ea + eb > 0;
+  const shareA = byRatio ? fund * ea / (ea + eb) : fund / 2;
+  const share = { [a]: shareA, [b]: fund - shareA };
+  const giveA = per[a].custody - shareA - per[a].pos; // a 要給 b 多少（負數代表 b 給 a）
+  const split = Math.abs(giveA) < 1 ? null : giveA > 0 ? { from: a, to: b, amt: giveA } : { from: b, to: a, amt: -giveA };
+  const keeper = per[a].custody >= per[b].custody ? a : b; // 基金支出建議由手上基金較多的人付
+  return { fund, goal, avail: Math.max(0, fund - goal), per, debt, open, byRatio, diff, share, split, keeper };
 }
 const other = p => S.config.people.find(x => x !== p) || '';
 
@@ -282,7 +349,12 @@ function rowHTML(r) {
   const sign = r.type === T.IN ? '+' : r.type === T.OUT ? '−' : '';
   const mark = r.type === T.X ? '⇄' : (r.tag || r.type).slice(0, 1);
   const sub = [r.type === T.X ? '結算轉帳' : r.who, showDT(r.datetime), r.note].filter(Boolean).map(esc).join(' · ');
-  return `<button class="row" data-act="edit" data-id="${esc(r.id)}"><span class="dot ${cls}">${esc(mark)}</span><span class="rmain"><span class="rt">${esc(title)}${r.receipt ? ' 📎' : ''}</span><span class="rs">${sub}</span></span><span class="ramt c-${cls}">${sign}${money(r.amount)}</span></button>`;
+  let badge = '';
+  if (r.type === T.OUT) {
+    badge = r.src === '基金' ? '<span class="badge fund">基金出</span>' : isOpen(r) ? '<span class="badge open">待分帳</span>' : '<span class="badge">已平分</span>';
+    if (r.reimb) badge += '<span class="badge">已核銷</span>';
+  }
+  return `<button class="row" data-act="edit" data-id="${esc(r.id)}"><span class="dot ${cls}">${esc(mark)}</span><span class="rmain"><span class="rt">${esc(title)}${r.receipt ? ' 📎' : ''}${badge}</span><span class="rs">${sub}</span></span><span class="ramt c-${cls}">${sign}${money(r.amount)}</span></button>`;
 }
 
 function viewLogin() {
@@ -313,36 +385,40 @@ function viewWho() {
 }
 
 function viewHome() {
-  const all = calc(S.records);
+  const L = ledger();
   const c = calc(S.records.filter(r => inPeriod(r, S.period)));
-  const st = settlement(all);
-  const g = +S.config.goal || 0;
-  const pct = g ? Math.max(0, Math.min(100, all.net / g * 100)) : 0;
+  const g = L.goal;
+  const pct = g ? Math.max(0, Math.min(100, L.fund / g * 100)) : 0;
   const recent = sorted(S.records).slice(0, 6);
+  const st = L.debt;
   return `
   <header class="top"><div><div class="hi">嗨，${esc(S.me)}</div><h1>共同基金</h1></div>${refreshBtn()}</header>
+  ${S.oldBackend ? `<section class="card" style="border-color:var(--out);color:var(--out);font-size:14px">⚠ Google 那邊的後端還是舊版：請把新的 Code.gs 貼進 Apps Script 並「部署新版本」，在那之前先不要記支出。</section>` : ''}
   <section class="hero">
-    <div class="lbl">基金目前總額</div>
-    <div class="big">${money(all.net)}</div>
+    <div class="lbl">虛擬共同基金（AI 收入累積）</div>
+    <div class="big">${money(L.fund)}</div>
     ${g ? `<div class="goal"><div class="bar"><i style="width:${pct}%"></i></div><div class="goal-t"><span>目標 ${money(g)}</span><span>${Math.floor(pct)}%</span></div></div>` : ''}
+    <div class="hero-sub"><span>${g ? (L.avail > 0 ? `可動用 <b>${money(L.avail)}</b>（超過目標的部分）` : '還沒達標：支出請個人先墊') : '未設目標：基金可直接動用'}</span>
+      <span>錢在誰身上：${S.config.people.map(p => `${esc(p)} ${money(L.per[p].custody)}`).join(' · ')}</span></div>
   </section>
   <div class="quick">
     <button class="qbtn in" data-act="new" data-type="收入">＋ 記收入</button>
     <button class="qbtn out" data-act="new" data-type="支出">－ 記支出</button>
   </div>
   <section class="card settle">
-    ${st ? `<div><div class="lbl">誰欠誰</div><div><b>${esc(st.from)}</b> 應給 <b>${esc(st.to)}</b> <span class="amt-x">${money(st.amt)}</span></div><div class="tiny muted">依兩人手上經手的錢平分計算</div></div>
-      <button class="btn sm" data-act="settle">記一筆結算</button>`
-      : `<div><div class="lbl">誰欠誰</div><div>目前互不相欠 ✓</div></div>`}
+    ${st ? `<div><div class="lbl">誰欠誰（只算先墊的支出）</div><div><b>${esc(st.from)}</b> 應給 <b>${esc(st.to)}</b> <span class="amt-x">${money(st.amt)}</span></div>
+      <div class="tiny muted">${L.open} 筆待分帳 · <button class="link tiny" data-act="filterOpen">看是哪幾筆</button></div></div>
+      <button class="btn sm" data-act="settleAll" ${S.busy ? 'disabled' : ''}>${S.saConfirm ? '確定已給錢？' : '全部結清'}</button>`
+      : `<div><div class="lbl">誰欠誰（只算先墊的支出）</div><div>目前互不相欠 ✓</div></div>`}
   </section>
   <section class="card">
     <div class="card-h"><h2>收支總覽</h2>${seg('period', [['month', '本月'], ['year', '今年'], ['all', '全部']], S.period)}</div>
     <div class="trio">
-      <div><span class="lbl">收入</span><b class="c-in">${money(c.inc)}</b></div>
+      <div><span class="lbl">AI 收入</span><b class="c-in">${money(c.inc)}</b></div>
       <div><span class="lbl">支出</span><b class="c-out">${money(c.out)}</b></div>
       <div><span class="lbl">淨額</span><b>${money(c.net)}</b></div>
     </div>
-    ${S.config.people.map(p => { const x = c.per[p]; return `<div class="prow"><span class="avatar">${esc(p.slice(0, 1))}</span><span class="pname">${esc(p)}</span><span class="c-in">賺 ${money(x.earn)}</span><span class="c-out">花 ${money(x.spend)}</span></div>`; }).join('')}
+    ${S.config.people.map(p => { const x = c.per[p]; return `<div class="prow"><span class="avatar">${esc(p.slice(0, 1))}</span><span class="pname">${esc(p)}</span><span class="c-in">賺 ${money(x.earn)}</span><span class="c-out">付 ${money(x.spend)}</span></div>`; }).join('')}
   </section>
   <section class="card">
     <div class="card-h"><h2>最近紀錄</h2><button class="link" data-act="tab" data-tab="list">全部明細 →</button></div>
@@ -353,7 +429,7 @@ function viewHome() {
 function viewList() {
   return `<header class="top"><h1>明細</h1>${refreshBtn()}</header>
   <div class="filters">
-    ${seg('lf', [['all', '全部'], [T.IN, '收入'], [T.OUT, '支出'], [T.X, '結算']], S.lf)}
+    ${seg('lf', [['all', '全部'], [T.IN, '收入'], [T.OUT, '支出'], ['open', '待分帳']], S.lf)}
     <div class="chips">${['all', ...S.config.people].map(p => `<button class="chip ${S.lw === p ? 'on' : ''}" data-act="seg" data-k="lw" data-v="${esc(p)}">${p === 'all' ? '兩人' : esc(p)}</button>`).join('')}</div>
     <input class="inp" id="q" type="search" placeholder="搜尋備註、渠道、類別…" value="${esc(S.q)}">
   </div>
@@ -362,7 +438,7 @@ function viewList() {
 function listBody() {
   const q = S.q.trim().toLowerCase();
   const list = sorted(S.records).filter(r =>
-    (S.lf === 'all' || r.type === S.lf) &&
+    (S.lf === 'all' || (S.lf === 'open' ? isOpen(r) : r.type === S.lf)) &&
     (S.lw === 'all' || r.who === S.lw || (r.type === T.X && r.tag === S.lw)) &&
     (!q || (r.note + ' ' + r.tag + ' ' + r.who).toLowerCase().includes(q)));
   if (!list.length) return `<div class="card empty">沒有符合的紀錄</div>`;
@@ -406,6 +482,7 @@ function viewStats() {
     <svg viewBox="0 0 ${W} ${H + 22}" role="img" aria-label="近12個月收入支出長條圖"><line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--line)"/>${bars}</svg>
     <div class="legend"><span><i style="background:var(--in)"></i>收入</span><span><i style="background:var(--out)"></i>支出</span></div>
   </section>
+  ${splitCard()}
   <div style="margin:4px 0 14px">${seg('statsPeriod', [['month', '本月'], ['year', '今年'], ['all', '全部']], S.statsPeriod)}</div>
   <section class="card"><div class="trio" style="margin:0">
     <div><span class="lbl">收入</span><b class="c-in">${money(c.inc)}</b></div>
@@ -414,6 +491,19 @@ function viewStats() {
   <section class="card"><div class="card-h"><h2>收入渠道</h2></div>${brk(byCh, 'var(--in)')}</section>
   <section class="card"><div class="card-h"><h2>誰賺多少</h2></div>${brk(byP, 'var(--acc)')}</section>
   <section class="card"><div class="card-h"><h2>支出類別</h2></div>${brk(byCat, 'var(--out)')}</section>`;
+}
+
+function splitCard() {
+  const L = ledger(); const [a, b] = S.config.people;
+  return `<section class="card">
+    <div class="card-h"><h2>如果現在拆夥</h2></div>
+    <div class="muted" style="font-size:14px">基金 ${money(L.fund)}。${esc(a)} 賺 ${money(L.per[a].earned)}、${esc(b)} 賺 ${money(L.per[b].earned)}，相差 ${money(L.diff)}
+      → <b style="color:var(--ink)">${L.byRatio ? '依賺的比例分' : '平分'}</b>（相差超過 $2,000 才依比例）</div>
+    <div class="kv"><span class="lbl"></span><span class="lbl">應分得</span><span class="lbl">手上保管</span>
+      ${[a, b].map(p => `<b>${esc(p)}</b><span>${money(L.share[p])}</span><span>${money(L.per[p].custody)}</span>`).join('')}</div>
+    <div class="muted" style="font-size:14px">${L.debt ? `另外還有待分帳：${esc(L.debt.from)} 應給 ${esc(L.debt.to)} ${money(L.debt.amt)}` : '沒有待分帳的欠款'}</div>
+    <div class="result">${L.split ? `結算：${esc(L.split.from)} 給 ${esc(L.split.to)} ${money(L.split.amt)}` : '結算：剛好兩清'}</div>
+  </section>`;
 }
 
 function viewSettings() {
@@ -432,7 +522,7 @@ function viewSettings() {
       <div class="row2"><input class="inp" data-dr="people.0" value="${esc(D.people[0])}"><input class="inp" data-dr="people.1" value="${esc(D.people[1])}"></div></div>
     ${tagList('channels', '收入渠道')}
     ${tagList('categories', '支出類別')}
-    <div class="set-sec"><div class="lbl" style="margin-bottom:8px">存錢目標（0 = 不顯示）</div>
+    <div class="set-sec"><div class="lbl" style="margin-bottom:8px">基金目標金額（門檻）：達標前支出要個人先墊；達標後只能動用超過的部分。0 = 不設門檻</div>
       <input class="inp" data-dr="goal" inputmode="numeric" value="${esc(D.goal || '')}" placeholder="例如 100000"></div>
     <button class="btn primary block" data-act="saveCfg" ${S.busy ? 'disabled' : ''}>${S.busy ? '儲存中…' : '儲存設定'}</button>
     <p class="tiny muted" style="margin:8px 0 0">刪掉渠道或類別不會影響舊紀錄。</p>
@@ -466,19 +556,72 @@ function render() {
 }
 
 /* ================= 記帳視窗 ================= */
+function editorFund(e) {
+  // 這筆最多能從基金拿多少（扣掉這筆原本的影響）
+  const L = ledger();
+  const orig = e.id ? S.records.find(r => r.id === e.id) : null;
+  const base = L.fund - (orig ? contrib(orig) : 0);
+  return { L, max: base - L.goal + (+e.reimb || 0) };
+}
+function statusHTML(e) {
+  if (!e.id || e.type !== T.OUT) return '';
+  const orig = S.records.find(r => r.id === e.id); if (!orig) return '';
+  let h = '';
+  if (orig.src === '基金') h += `<div class="box"><div class="lbl">分帳狀態</div>從基金出，不產生個人欠款</div>`;
+  else {
+    const x = openAmt(orig), o = other(orig.who);
+    h += `<div class="box"><div class="lbl">分帳狀態</div>${Math.abs(x) < 1
+      ? `已平分 ✓${orig.settled ? `<div class="box-btns"><button class="btn sm" data-act="edUnsettle">取消已平分</button></div>` : ''}`
+      : `${x > 0 ? `待分帳：<b>${esc(o)}</b> 應給 <b>${esc(orig.who)}</b> ${money(x)}` : `<b>${esc(orig.who)}</b> 要退給 <b>${esc(o)}</b> ${money(-x)}（核銷後多收了）`}
+        <div class="box-btns"><button class="btn sm primary" data-act="edSettle">已平分 / 已結清</button></div>`}</div>`;
+  }
+  const toFund = orig.src === '基金';
+  if (S.edReimb) {
+    h += `<div class="box"><div class="lbl">核銷（有補助或報帳拿回錢）</div>
+      <label class="amt-in" style="margin:6px 0 10px;padding:6px 12px"><span style="font-size:18px">$</span><input data-ed="reimbIn" inputmode="numeric" value="${esc(e.reimbIn)}" style="font-size:22px"></label>
+      <div class="lbl">補助的錢是誰收到</div>
+      <div class="chips">${S.config.people.map(p => `<button class="chip ${e.reimbToIn === p ? 'on' : ''}" data-act="edReimbTo" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <div class="hint">${toFund ? '這筆是基金出的，核銷的錢會回補基金（算在收到的人保管）。' : '這筆是個人先墊的，系統會用「支出 − 核銷」重算兩人各付多少。'}</div>
+      <div class="box-btns"><button class="btn sm primary" data-act="edReimbOk">確定核銷</button><button class="btn sm" data-act="edReimbClose">取消</button></div></div>`;
+  } else if (orig.reimb) {
+    h += `<div class="box"><div class="lbl">核銷</div>已核銷 ${money(orig.reimb)}，${esc(orig.reimbTo)} 收到${toFund ? '，已回補基金' : ''}
+      <div class="box-btns"><button class="btn sm" data-act="edReimbOpen">修改核銷</button><button class="btn sm danger" data-act="edReimbCancel">取消核銷</button></div></div>`;
+  } else {
+    h += `<div class="box-btns" style="margin:0 0 12px"><button class="btn sm" data-act="edReimbOpen">核銷（有補助 / 報帳）</button></div>`;
+  }
+  return h;
+}
 function viewEditor() {
-  const e = S.ed; const isX = e.type === T.X;
+  const e = S.ed; const isX = e.type === T.X; const isOut = e.type === T.OUT;
   const tags = e.type === T.IN ? S.config.channels : S.config.categories;
   const tagTitle = e.type === T.IN ? '渠道' : '類別';
   const tagsShown = e.tag && !tags.includes(e.tag) ? [...tags, e.tag] : tags;
+  const types = isX ? [[T.IN, 't-in', '收入'], [T.OUT, 't-out', '支出'], [T.X, 't-x', '結算轉帳']] : [[T.IN, 't-in', '收入'], [T.OUT, 't-out', '支出']];
+  let srcHTML = '';
+  if (isOut) {
+    const F = editorFund(e); const amt = +e.amount || 0;
+    let hint = '';
+    if (e.src === '基金') {
+      hint = F.max <= 0 ? `<div class="hint bad">${F.L.goal ? `基金還沒超過目標 ${money(F.L.goal)}，現在不能動用，請選「個人先墊」` : '基金沒有錢了，請選「個人先墊」'}</div>`
+        : amt > F.max ? `<div class="hint bad">基金不夠：這筆最多只能用 ${money(F.max)}${F.L.goal ? `（要保留目標 ${money(F.L.goal)}）` : ''}</div>`
+        : `<div class="hint">可動用 ${money(F.max)} · 建議由 <b>${esc(F.L.keeper)}</b> 付（手上保管的基金較多）</div>`;
+    }
+    srcHTML = `<div class="field"><div class="lbl">付款來源</div>
+      ${seg('src', [['個人', '個人先墊'], ['基金', '從基金出']], e.src, 'typeseg" style="grid-template-columns:1fr 1fr;margin-bottom:0')}${hint}</div>`;
+  }
+  const whoLbl = isX ? '誰轉出' : e.type === T.IN ? '誰賺的' : e.src === '基金' ? '誰實際付的（用他手上的基金）' : '誰先墊的';
   return `<div class="backdrop" data-act="closeEd"></div>
   <div class="sheet ${S.edAnim ? 'anim' : ''}" role="dialog" aria-label="記一筆">
     <div class="grab"></div>
     <div class="sheet-h"><h2>${e.id ? '修改紀錄' : '記一筆'}</h2><button class="link" data-act="closeEd">取消</button></div>
-    <div class="seg typeseg">${[[T.IN, 't-in', '收入'], [T.OUT, 't-out', '支出'], [T.X, 't-x', '結算轉帳']].map(([v, c, n]) => `<button class="${c} ${e.type === v ? 'on' : ''}" data-act="edType" data-v="${v}">${n}</button>`).join('')}</div>
+    <div class="seg typeseg" style="grid-template-columns:repeat(${types.length},1fr)">${types.map(([v, c, n]) => `<button class="${c} ${e.type === v ? 'on' : ''}" data-act="edType" data-v="${v}">${n}</button>`).join('')}</div>
+    ${e.type === T.IN ? `<p class="hint" style="margin:-4px 0 10px">只記「用 AI 賺到的錢」，會累積進共同基金。</p>` : ''}
     <label class="amt-in"><span>$</span><input id="ed-amount" data-ed="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="${esc(e.amount)}" autocomplete="off"></label>
-    <div class="field"><div class="lbl">${isX ? '誰轉出' : e.type === T.IN ? '誰賺的' : '誰付的'}</div>
-      <div class="chips">${S.config.people.map(p => `<button class="chip ${e.who === p ? 'on' : ''}" data-act="edWho" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+    ${srcHTML}
+    <div class="field"><div class="lbl">${whoLbl}</div>
+      <div class="chips">${S.config.people.map(p => `<button class="chip ${e.who === p ? 'on' : ''}" data-act="edWho" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      ${isOut && e.src !== '基金' && !e.id ? `<div class="chips" style="margin-top:10px"><button class="chip ${e.settleNow ? 'on' : ''}" data-act="edSettleNow">${e.settleNow ? '✓ ' : ''}已當場平分（不記欠款）</button></div>` : ''}</div>
+    ${statusHTML(e)}
     ${isX ? `<div class="field"><div class="lbl">轉給</div><div style="font-weight:600;padding:4px 0">${esc(e.tag)}</div></div>`
       : `<div class="field"><div class="lbl">${tagTitle}</div>
       <div class="chips">${tagsShown.map(t => `<button class="chip ${e.tag === t ? 'on' : ''}" data-act="edTag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}
@@ -497,14 +640,16 @@ function viewEditor() {
     ${e.id ? `<div class="hist">${histHTML()}</div>` : ''}
   </div>`;
 }
-const FIELD = { amount: '金額', who: '人', tag: '渠道/類別', note: '備註', datetime: '時間', type: '類型', receipt: '收據' };
+const FIELD = { amount: '金額', who: '人', tag: '渠道/類別', note: '備註', datetime: '時間', type: '類型', receipt: '收據', src: '付款來源', settled: '已平分金額', reimb: '核銷金額', reimbTo: '核銷收款人' };
+const MONEYF = ['amount', 'settled', 'reimb'];
 function histHTML() {
   if (!S.edHist) return '讀取修改紀錄…';
   if (!S.edHist.length) return '沒有修改紀錄';
   return '修改紀錄<br>' + S.edHist.map(h => {
     let diff = '';
-    if (h.action === '修改') {
-      try { const a = JSON.parse(h.before), b = JSON.parse(h.after); diff = Object.keys(FIELD).filter(k => String(a[k]) !== String(b[k])).map(k => `${FIELD[k]} ${k === 'amount' ? money(a[k]) : a[k] || '—'} → ${k === 'amount' ? money(b[k]) : b[k] || '—'}`).join('，'); } catch (e) {}
+    if (h.after && h.before) {
+      try { const a = JSON.parse(h.before), b = JSON.parse(h.after); const f = (k, v) => MONEYF.includes(k) ? money(+v || 0) : v || '—';
+      diff = Object.keys(FIELD).filter(k => String(a[k] || '') !== String(b[k] || '') && !(MONEYF.includes(k) && Math.round(+a[k] || 0) === Math.round(+b[k] || 0))).map(k => `${FIELD[k]} ${f(k, a[k])} → ${f(k, b[k])}`).join('，'); } catch (e) {}
     }
     return `<div>${esc(showDT(h.time))} · ${esc(h.by)} ${esc(h.action)}${diff ? '：' + esc(diff) : ''}</div>`;
   }).join('');
@@ -519,7 +664,7 @@ function renderModal() {
   document.body.style.overflow = 'hidden';
 }
 function openEditor(rec) {
-  S.ed = rec; S.edAdd = false; S.edBusy = false; S.edDel = false; S.edUploading = false; S.edAnim = true; S.edHist = null;
+  S.ed = rec; S.edReimb = false; S.edAdd = false; S.edBusy = false; S.edDel = false; S.edUploading = false; S.edAnim = true; S.edHist = null;
   renderModal();
   if (rec.id) call('api_history', S.pass, rec.id).then(h => { S.edHist = h; if (S.ed && S.ed.id === rec.id) { const el = $('.hist'); if (el) el.innerHTML = histHTML(); } }).catch(() => {});
   else setTimeout(() => { const a = $('#ed-amount'); if (a) a.focus(); }, 280);
@@ -537,8 +682,8 @@ async function compress(file) {
 }
 
 function exportCSV() {
-  const head = ['日期時間', '類型', '誰', '金額', '渠道/類別(轉帳:轉給)', '備註', '收據', '建立者'];
-  const rows = sorted(S.records).map(r => [r.datetime.replace('T', ' '), r.type, r.who, r.amount, r.tag, r.note, r.receipt, r.createdBy]);
+  const head = ['日期時間', '類型', '誰(收入:賺的人/支出:付的人)', '金額', '渠道/類別', '付款來源', '分帳狀態', '核銷金額', '核銷收款人', '備註', '收據', '建立者'];
+  const rows = sorted(S.records).map(r => [r.datetime.replace('T', ' '), r.type, r.who, r.amount, r.tag, r.type === T.OUT ? r.src || '個人' : '', r.type !== T.OUT ? '' : r.src === '基金' ? '基金出' : isOpen(r) ? '待分帳' : '已平分', r.reimb || '', r.reimbTo || '', r.note, r.receipt, r.createdBy]);
   const csv = [head, ...rows].map(a => a.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -574,19 +719,37 @@ const A = {
   },
   setMe(d) { S.me = d.v; LS.set('me', d.v); render(); toast(`這台手機設定為「${d.v}」`); },
   tab(d) { S.tab = d.tab; LS.set('tab', d.tab); if (d.tab === 'settings') S.draft = null; render(); window.scrollTo(0, 0); },
-  seg(d) { S[d.k] = d.v; if (d.k === 'period') LS.set('period', d.v); render(); },
+  seg(d) { if (d.k === 'src') return A.edSrc(d); S[d.k] = d.v; if (d.k === 'period') LS.set('period', d.v); render(); },
   async reload() {
     const b = $('#refresh'); if (b) b.classList.add('spin');
     try { await load(); render(); toast('已更新'); } catch (e) { handleErr(e); render(); }
   },
-  new(d) { const t = d.type; openEditor({ type: t, amount: '', who: S.me, tag: '', datetime: nowLocal(), note: '', receipt: '' }); },
-  settle() {
-    const st = settlement(calc(S.records)); if (!st) return;
-    openEditor({ type: T.X, amount: String(st.amt), who: st.from, tag: st.to, datetime: nowLocal(), note: '結算', receipt: '' });
+  new(d) { const t = d.type; openEditor({ type: t, amount: '', who: S.me, tag: '', datetime: nowLocal(), note: '', receipt: '', src: '個人', reimb: 0, reimbTo: '', settleNow: false }); },
+  async settleAll() {
+    if (!S.saConfirm) { S.saConfirm = true; render(); clearTimeout(A._sa); A._sa = setTimeout(() => { S.saConfirm = false; render(); }, 4000); return; }
+    S.saConfirm = false; S.busy = true; render();
+    try { const n = await call('api_settleAll', S.pass, S.me); await load(); toast(`已結清 ${n} 筆`); }
+    catch (e) { handleErr(e); }
+    S.busy = false; render();
   },
-  edit(d) { const r = S.records.find(x => x.id === d.id); if (r) openEditor(Object.assign({}, r, { amount: String(r.amount), datetime: r.datetime.slice(0, 16) })); },
+  filterOpen() { S.lf = 'open'; S.lw = 'all'; S.q = ''; A.tab({ tab: 'list' }); },
+  edit(d) { const r = S.records.find(x => x.id === d.id); if (r) openEditor(Object.assign({}, r, { amount: String(r.amount), datetime: r.datetime.slice(0, 16), src: r.type === T.OUT ? r.src || '個人' : '', reimb: r.reimb || 0, reimbTo: r.reimbTo || '' })); },
+  edSrc(d) { S.ed.src = d.v; renderModal(); },
+  edSettleNow() { S.ed.settleNow = !S.ed.settleNow; renderModal(); },
+  edSettle() { A.edSave({ settle: 'now', msg: '已標記為已平分' }); },
+  edUnsettle() { A.edSave({ settle: 'clear', msg: '已取消已平分' }); },
+  edReimbOpen() { const e = S.ed; e.reimbIn = String(e.reimb || e.amount); e.reimbToIn = e.reimbTo || e.who; S.edReimb = true; renderModal(); },
+  edReimbClose() { S.edReimb = false; renderModal(); },
+  edReimbTo(d) { S.ed.reimbToIn = d.v; renderModal(); },
+  edReimbOk() {
+    const e = S.ed; const r = Math.round(+e.reimbIn || 0); const amt = Math.round(+e.amount || 0);
+    if (!(r > 0)) return toast('請輸入核銷金額');
+    if (r > amt) return toast('核銷金額不能超過支出金額');
+    e.reimb = r; e.reimbTo = e.reimbToIn; A.edSave({ msg: `已核銷 ${money(r)}` });
+  },
+  edReimbCancel() { S.ed.reimb = 0; S.ed.reimbTo = ''; A.edSave({ msg: '已取消核銷' }); },
   closeEd() { S.ed = null; renderModal(); },
-  edType(d) { const e = S.ed; if (e.type === d.v) return; e.type = d.v; e.tag = d.v === T.X ? other(e.who) : ''; S.edAdd = false; renderModal(); },
+  edType(d) { const e = S.ed; if (e.type === d.v) return; e.type = d.v; e.tag = d.v === T.X ? other(e.who) : ''; e.src = d.v === T.OUT ? (e.src || '個人') : ''; S.edAdd = false; renderModal(); },
   edWho(d) { S.ed.who = d.v; if (S.ed.type === T.X) S.ed.tag = other(d.v); renderModal(); },
   edTag(d) { S.ed.tag = d.v; renderModal(); },
   edAddToggle() { S.edAdd = !S.edAdd; renderModal(); if (S.edAdd) $('#ed-newtag').focus(); },
@@ -601,20 +764,27 @@ const A = {
     S.ed.tag = v; S.edAdd = false; renderModal();
   },
   edRmReceipt() { S.ed.receipt = ''; renderModal(); },
-  async edSave() {
+  async edSave(opt) {
+    opt = opt && opt.msg != null || opt && opt.settle ? opt : {};
     const e = S.ed;
     const amt = Math.round(+String(e.amount).replace(/[^\d.]/g, ''));
     if (!(amt > 0)) return toast('請輸入金額');
     if (e.type !== T.X && !e.tag) return toast(e.type === T.IN ? '請選渠道' : '請選類別');
     if (!e.datetime) return toast('請選日期時間');
+    if (e.type === T.OUT && e.src === '基金' && !e.id) { const F = editorFund(e); if (amt > F.max) return toast(F.max > 0 ? `基金不夠，這筆最多只能用 ${money(F.max)}` : '基金現在不能動用，請選「個人先墊」'); }
+    const settle = opt.settle || (!e.id && e.type === T.OUT && e.src !== '基金' && e.settleNow ? 'now' : '');
     S.edBusy = true; renderModal();
     try {
-      const saved = await call('api_save', S.pass, { id: e.id || '', type: e.type, datetime: e.datetime, who: e.who, amount: amt, tag: e.tag, note: e.note, receipt: e.receipt }, S.me);
+      const saved = await call('api_save', S.pass, { id: e.id || '', type: e.type, datetime: e.datetime, who: e.who, amount: amt, tag: e.tag, note: e.note, receipt: e.receipt, src: e.src, reimb: e.reimb || 0, reimbTo: e.reimbTo || '', settle }, S.me);
       const i = S.records.findIndex(r => r.id === saved.id);
       if (i >= 0) S.records[i] = saved; else S.records.push(saved);
       S.ed = null; renderModal(); render();
-      toast(e.id ? '已修改' : `已記下 ${e.type} ${money(amt)}`);
-    } catch (err) { S.edBusy = false; renderModal(); handleErr(err); }
+      toast(opt.msg || (e.id ? '已修改' : `已記下 ${e.type} ${money(amt)}`));
+    } catch (err) {
+      S.edBusy = false;
+      const o = e.id && S.records.find(r => r.id === e.id); if (o) { e.reimb = o.reimb || 0; e.reimbTo = o.reimbTo || ''; } // 核銷沒存成功就還原
+      renderModal(); handleErr(err);
+    }
   },
   async edDelete() {
     if (!S.edDel) { S.edDel = true; renderModal(); return; }
@@ -652,11 +822,12 @@ document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act; if (!A[act]) return;
   if (act !== 'edDelete' && S.edDel) S.edDel = false;
+  if (act !== 'settleAll' && S.saConfirm) S.saConfirm = false;
   A[act](el.dataset);
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
-  if (t.dataset.ed) { S.ed[t.dataset.ed] = t.dataset.ed === 'amount' ? t.value.replace(/\D/g, '') : t.value; if (t.dataset.ed === 'amount' && t.value !== S.ed.amount) t.value = S.ed.amount; }
+  if (t.dataset.ed) { const k = t.dataset.ed, num = k === 'amount' || k === 'reimbIn'; S.ed[k] = num ? t.value.replace(/\D/g, '') : t.value; if (num && t.value !== S.ed[k]) t.value = S.ed[k]; if (k === 'amount' && S.ed.src === '基金') { const h = $('.sheet .hint'); if (h) { const F = editorFund(S.ed); const a = +S.ed.amount || 0; h.className = 'hint' + (a > F.max ? ' bad' : ''); if (F.max > 0) h.innerHTML = a > F.max ? `基金不夠：這筆最多只能用 ${money(F.max)}` : `可動用 ${money(F.max)} · 建議由 <b>${esc(F.L.keeper)}</b> 付（手上保管的基金較多）`; } } }
   else if (t.id === 'q') { S.q = t.value; $('#listBody').innerHTML = listBody(); }
   else if (t.dataset.dr) { const [k, i] = t.dataset.dr.split('.'); if (i != null) S.draft[k][+i] = t.value; else S.draft[k] = t.value.replace(/\D/g, ''); }
 });
