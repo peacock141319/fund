@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>共同基金帳本</title>
+<meta name="theme-color" content="#f0a830">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="共同基金">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg:#f6f1e9;--card:#fffdf9;--ink:#2a2520;--muted:#8b8277;--line:#e9e1d4;--soft:#f1ebe1;
+  --in:#23946a;--in-bg:#e3f4ec;--out:#d9573c;--out-bg:#fbe7e1;--x:#4f74c9;--x-bg:#e5ecfa;
+  --acc:#f0a830;--acc-ink:#3a2a08;--shadow:0 1px 2px rgba(60,40,20,.05),0 6px 18px rgba(60,40,20,.06);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#171411;--card:#221e1a;--ink:#f2ece3;--muted:#a1978b;--line:#352f28;--soft:#2a251f;
+  --in:#4cc493;--in-bg:#173327;--out:#f07f66;--out-bg:#3a201a;--x:#86a5ee;--x-bg:#1c2640;
+  --acc:#f3b54b;--acc-ink:#2a1d04;--shadow:none;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.45}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select{font:inherit;font-size:16px;color:var(--ink)}
+h1{font-size:24px;margin:0;letter-spacing:.02em}
+h2{font-size:16px;margin:0}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px calc(92px + env(safe-area-inset-bottom))}
+.muted{color:var(--muted)}.tiny{font-size:12px}
+.lbl{font-size:13px;color:var(--muted)}
+.c-in{color:var(--in)}.c-out{color:var(--out)}.c-x{color:var(--x)}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin:4px 0 14px}
+.hi{font-size:14px;color:var(--muted)}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--muted)}
+.icon-btn:active{background:var(--soft)}
+.icon-btn.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.hero{background:var(--acc);color:var(--acc-ink);border-radius:22px;padding:20px 20px 18px;margin-bottom:14px}
+.hero .lbl{color:inherit;opacity:.75}
+.big{font-size:40px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15}
+.goal{margin-top:12px}
+.bar{height:8px;border-radius:99px;background:rgba(0,0,0,.12);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc-ink);border-radius:99px}
+.goal-t{display:flex;justify-content:space-between;font-size:13px;margin-top:6px;opacity:.85}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.qbtn{border-radius:16px;padding:16px 8px;font-size:18px;font-weight:700}
+.qbtn.in{background:var(--in-bg);color:var(--in)}
+.qbtn.out{background:var(--out-bg);color:var(--out)}
+.qbtn:active{transform:scale(.98)}
+.settle{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.amt-x{font-weight:800;color:var(--x);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;background:var(--soft);border-radius:11px;padding:3px;gap:2px}
+.seg button{padding:5px 11px;border-radius:9px;font-size:14px;color:var(--muted);white-space:nowrap}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.trio>div{background:var(--soft);border-radius:12px;padding:10px}
+.trio b{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.prow{display:grid;grid-template-columns:32px 1fr auto auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:15px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:700;font-size:14px}
+.pname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;text-align:left;padding:10px 2px;border-top:1px solid var(--line);width:100%}
+.rows .row:first-child{border-top:0}
+.row:active{background:var(--soft)}
+.dot{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:15px}
+.dot.in{background:var(--in-bg);color:var(--in)}.dot.out{background:var(--out-bg);color:var(--out)}.dot.x{background:var(--x-bg);color:var(--x)}
+.rmain{min-width:0;display:flex;flex-direction:column}
+.rt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ramt{font-weight:700;font-variant-numeric:tabular-nums}
+.link{color:var(--x);font-size:14px}
+.empty{text-align:center;color:var(--muted);padding:22px 0;font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;padding:12px 16px;font-weight:600;background:var(--soft);white-space:nowrap}
+.btn.sm{padding:8px 12px;font-size:14px}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.danger{color:var(--out)}
+.btn.block{width:100%}
+.btn:disabled{opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 14px;border-radius:99px;background:var(--soft);font-size:15px;border:1.5px solid transparent}
+.chip.on{background:var(--card);border-color:var(--ink);font-weight:600}
+.chip.add{color:var(--muted);border:1.5px dashed var(--line);background:none}
+.chip .x{margin-left:6px;color:var(--muted)}
+.field{margin-bottom:16px}
+.field>.lbl{margin-bottom:6px}
+.inp{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);outline:none}
+.inp:focus{border-color:var(--ink)}
+.inline-add{display:flex;gap:8px;margin-top:8px}
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.day-h{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:14px 4px 4px}
+/* nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs .in{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav.tabs button{padding:9px 0 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
+nav.tabs button.on{color:var(--ink);font-weight:600}
+/* sheet */
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10;animation:fade .2s}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;max-height:92vh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.sheet.anim{animation:up .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(40%);opacity:0}}
+@keyframes fade{from{opacity:0}}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.amt-in{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 16px;margin-bottom:16px}
+.amt-in span{font-size:26px;color:var(--muted);font-weight:700}
+.amt-in input{border:0;outline:none;background:none;font-size:34px;font-weight:800;width:100%;font-variant-numeric:tabular-nums}
+.typeseg{display:grid;grid-template-columns:repeat(3,1fr);width:100%;margin-bottom:14px}
+.typeseg button{padding:9px 0;font-size:15px}
+.typeseg button.on.t-in{color:var(--in)}.typeseg button.on.t-out{color:var(--out)}.typeseg button.on.t-x{color:var(--x)}
+.actions{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:6px}
+.hist{margin-top:18px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.hist div{padding:3px 0}
+.receipt{display:flex;align-items:center;gap:10px}
+.file-btn{position:relative;overflow:hidden}
+.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+/* stats */
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.brk{display:flex;flex-direction:column;gap:10px}
+.brk-r{display:grid;grid-template-columns:minmax(70px,auto) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.brk-r .t{height:10px;border-radius:99px;background:var(--soft);overflow:hidden}
+.brk-r .t i{display:block;height:100%;border-radius:99px}
+.brk-r b{font-variant-numeric:tabular-nums}
+/* login */
+.login{max-width:380px;margin:0 auto;padding:12vh 20px 40px;display:flex;flex-direction:column;gap:12px}
+.login .logo{width:64px;height:64px;border-radius:20px;background:var(--acc);display:grid;place-items:center;font-size:32px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.err{color:var(--out);min-height:1.4em;margin:0;font-size:14px}
+.who-btn{padding:20px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:20px;font-weight:700;text-align:left}
+.center{min-height:80vh;display:grid;place-items:center}
+.spinner{width:32px;height:32px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .8s linear infinite}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1}
+.set-sec{margin-bottom:16px}
+.set-sec:last-child{margin-bottom:0}
+.btn-col{display:flex;flex-direction:column;gap:10px}
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><div class="spinner"></div></div></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<script>
+/* ================= 基本 ================= */
+const T = { IN: '收入', OUT: '支出', X: '轉帳' };
+const $ = s => document.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('fund_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('fund_' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('fund_' + k); } catch (e) {} }
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const money = n => (n < 0 ? '−' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('zh-TW');
+function nowLocal() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function showDT(s) { const [d, t] = String(s).split('T'); const p = d.split('-'); return `${+p[1]}/${+p[2]} ${(t || '').slice(0, 5)}`; }
+const WD = '日一二三四五六';
+function dayLabel(d) { const p = d.split('-'); const dt = new Date(+p[0], p[1] - 1, +p[2]); return `${+p[1]}月${+p[2]}日（${WD[dt.getDay()]}）`; }
+
+const ICON = {
+  home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  list: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+  chart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>',
+  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  refresh: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>'
+};
+
+/* ================= 後端呼叫 ================= */
+// ↓↓↓ 把 Apps Script「網頁應用程式」的網址貼在這裡（結尾是 /exec） ↓↓↓
+const API_URL = 'https://script.google.com/macros/s/AKfycbzKqjiLDtgXBKWMDAGOsCmd13oZV5bVTFG0cDN3SO0eLYbtMKzqfEl3tqpcWC0dP_fZlw/exec';
+// ↑↑↑ 留空的話會用「本機模擬資料」，只適合測試畫面 ↑↑↑
+
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('連線逾時，請檢查網路後重試')), ms))]);
+}
+function call(fn, ...args) {
+  if (API_URL) {
+    const req = fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args }) })
+      .then(r => r.text())
+      .then(t => {
+        let j; try { j = JSON.parse(t); } catch (e) { throw new Error('後端回傳的不是資料。請確認 Apps Script 部署成「網頁應用程式」、存取權是「所有人」，而且改完程式有部署「新版本」'); }
+        if (!j.ok) throw new Error(j.error);
+        return j.data;
+      }, () => { throw new Error('連不到後端，請檢查網路或 API_URL 網址'); });
+    return withTimeout(req, fn === 'api_upload' ? 90000 : 30000);
+  }
+  return new Promise((res, rej) => setTimeout(() => { try { res(JSON.parse(JSON.stringify(Mock[fn](...args)))); } catch (e) { rej(e); } }, 150));
+}
+const Mock = {
+  db() { return LS.get('mockdb', { pass: null, config: null, records: [], log: [] }); },
+  put(d) { LS.set('mockdb', d); },
+  auth(d, p) { if (!d.pass || String(p) !== d.pass) throw new Error('AUTH'); },
+  cfg(d) { return d.config || { people: ['我', '夥伴'], channels: ['小雞上工', 'LINE貼圖', '蝦皮分潤'], categories: ['設備', '廣告', '材料', '交通', '其他'], goal: 0 }; },
+  api_status() { return { hasPass: !!this.db().pass }; },
+  api_setPass(o, n) { const d = this.db(); n = String(n).trim(); if (n.length < 4) throw new Error('密碼至少 4 個字'); if (d.pass && String(o) !== d.pass) throw new Error('AUTH'); d.pass = n; this.put(d); return true; },
+  api_load(p) { const d = this.db(); this.auth(d, p); return { config: this.cfg(d), records: d.records.filter(r => !r.deleted), sheetUrl: '' }; },
+  api_save(p, rec, by) {
+    const d = this.db(); this.auth(d, p); const t = nowLocal();
+    const c = { type: rec.type, datetime: rec.datetime, who: rec.who, amount: Math.round(+rec.amount), tag: rec.tag || '', note: rec.note || '', receipt: rec.receipt || '' };
+    if (!(c.amount > 0)) throw new Error('金額要大於 0');
+    if (rec.id) { const i = d.records.findIndex(r => r.id === rec.id); const before = d.records[i]; const after = Object.assign({}, before, c, { updatedAt: t }); d.records[i] = after; d.log.push({ time: t, by, action: '修改', id: rec.id, before: JSON.stringify(before), after: JSON.stringify(after) }); this.put(d); return after; }
+    const o = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, c, { createdAt: t, createdBy: by, updatedAt: t });
+    d.records.push(o); d.log.push({ time: t, by, action: '新增', id: o.id, before: '', after: JSON.stringify(o) }); this.put(d); return o;
+  },
+  api_delete(p, id, by) { const d = this.db(); this.auth(d, p); const r = d.records.find(r => r.id === id); if (r) { r.deleted = 'Y'; d.log.push({ time: nowLocal(), by, action: '刪除', id, before: JSON.stringify(r), after: '' }); } this.put(d); return true; },
+  api_history(p, id) { const d = this.db(); this.auth(d, p); return d.log.filter(l => l.id === id); },
+  api_saveConfig(p, cfg, by) {
+    const d = this.db(); this.auth(d, p); const prev = this.cfg(d);
+    const people = [...new Set(cfg.people.map(s => String(s).trim()).filter(Boolean))]; if (people.length !== 2) throw new Error('需要兩個不同的名字');
+    const ren = {}; prev.people.forEach((o, i) => { if (o !== people[i]) ren[o] = people[i]; });
+    d.records.forEach(r => { if (ren[r.who]) r.who = ren[r.who]; if (r.type === '轉帳' && ren[r.tag]) r.tag = ren[r.tag]; });
+    d.config = { people, channels: [...new Set(cfg.channels)], categories: [...new Set(cfg.categories)], goal: Math.max(0, Math.round(+cfg.goal || 0)) };
+    this.put(d); return d.config;
+  },
+  api_upload(p, dataUrl) { return dataUrl; }
+};
+
+/* ================= 狀態 ================= */
+const S = {
+  pass: LS.get('pass', null), me: LS.get('me', null), authed: false, hasPass: true, loading: true, err: '',
+  config: null, records: [], sheetUrl: '',
+  tab: LS.get('tab', 'home'), period: LS.get('period', 'month'), statsPeriod: 'year',
+  lf: 'all', lw: 'all', q: '',
+  ed: null, edAdd: false, edBusy: false, edHist: null, edDel: false,
+  draft: null, busy: false
+};
+
+async function load() {
+  const d = await call('api_load', S.pass);
+  S.config = d.config; S.records = d.records; S.sheetUrl = d.sheetUrl;
+}
+const isAuthErr = e => /AUTH/.test(String(e && e.message || e));
+const errMsg = e => String(e && e.message || e).replace(/^Error:\s*/, '');
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+function handleErr(e) {
+  if (isAuthErr(e)) { LS.del('pass'); S.pass = null; S.authed = false; S.ed = null; S.err = '密碼已變更，請重新輸入'; renderModal(); render(); return; }
+  toast('出錯了：' + errMsg(e));
+}
+
+/* ================= 計算 ================= */
+function sorted(list) { return [...list].sort((a, b) => (b.datetime + b.createdAt).localeCompare(a.datetime + a.createdAt)); }
+function inPeriod(r, p) {
+  if (p === 'all') return true;
+  const d = new Date();
+  return p === 'month' ? r.datetime.startsWith(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`) : r.datetime.startsWith(String(d.getFullYear()));
+}
+function calc(recs) {
+  const per = {}; const P = (n) => per[n] || (per[n] = { earn: 0, spend: 0, held: 0 });
+  S.config.people.forEach(P);
+  let inc = 0, out = 0;
+  for (const r of recs) {
+    if (r.type === T.IN) { inc += r.amount; P(r.who).earn += r.amount; P(r.who).held += r.amount; }
+    else if (r.type === T.OUT) { out += r.amount; P(r.who).spend += r.amount; P(r.who).held -= r.amount; }
+    else if (r.type === T.X) { P(r.who).held -= r.amount; P(r.tag).held += r.amount; }
+  }
+  return { inc, out, net: inc - out, per };
+}
+// 兩人平分基金：每人應持有 net/2，多拿的人要給另一人
+function settlement(c) {
+  const [a, b] = S.config.people;
+  const d = Math.round(c.per[a].held - c.net / 2);
+  if (Math.abs(d) < 1) return null;
+  return d > 0 ? { from: a, to: b, amt: d } : { from: b, to: a, amt: -d };
+}
+const other = p => S.config.people.find(x => x !== p) || '';
+
+/* ================= 畫面 ================= */
+const seg = (k, opts, cur, cls = '') => `<div class="seg ${cls}">${opts.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="seg" data-k="${k}" data-v="${esc(v)}">${t}</button>`).join('')}</div>`;
+const refreshBtn = () => `<button class="icon-btn" id="refresh" data-act="reload" aria-label="重新整理">${ICON.refresh}</button>`;
+
+function rowHTML(r) {
+  const cls = r.type === T.IN ? 'in' : r.type === T.OUT ? 'out' : 'x';
+  const title = r.type === T.X ? `${r.who} → ${r.tag}` : (r.tag || r.type);
+  const sign = r.type === T.IN ? '+' : r.type === T.OUT ? '−' : '';
+  const mark = r.type === T.X ? '⇄' : (r.tag || r.type).slice(0, 1);
+  const sub = [r.type === T.X ? '結算轉帳' : r.who, showDT(r.datetime), r.note].filter(Boolean).map(esc).join(' · ');
+  return `<button class="row" data-act="edit" data-id="${esc(r.id)}"><span class="dot ${cls}">${esc(mark)}</span><span class="rmain"><span class="rt">${esc(title)}${r.receipt ? ' 📎' : ''}</span><span class="rs">${sub}</span></span><span class="ramt c-${cls}">${sign}${money(r.amount)}</span></button>`;
+}
+
+function viewLogin() {
+  if (S.loading) return `<div class="center"><div class="spinner"></div></div>`;
+  const first = !S.hasPass;
+  return `<div class="login">
+    <div class="logo">🐥</div>
+    <h1>共同基金帳本</h1>
+    <p class="muted" style="margin:0">${first ? '第一次使用：設定你們兩人共用的密碼。每台手機只要輸入一次，之後會記住。' : '輸入你們的共用密碼。這台裝置之後會記住，不用再輸入。'}</p>
+    <input class="inp" id="pw" type="password" placeholder="${first ? '設定密碼（至少 4 個字）' : '共用密碼'}" autocomplete="current-password">
+    ${first ? `<input class="inp" id="pw2" type="password" placeholder="再輸入一次密碼">
+      <div class="lbl" style="margin-top:6px">你們兩個的名字</div>
+      <div class="row2"><input class="inp" id="n1" placeholder="你的名字"><input class="inp" id="n2" placeholder="夥伴的名字"></div>` : ''}
+    <button class="btn primary block" data-act="login" ${S.busy ? 'disabled' : ''}>${S.busy ? '請稍候…' : first ? '開始使用' : '進入'}</button>
+    <p class="err">${esc(S.err)}</p>
+    ${S.connErr ? `<button class="btn block" data-act="retry">重新連線</button>` : ''}
+    ${API_URL ? '' : `<p class="tiny muted" style="margin:0">⚠ 測試模式：尚未設定 API_URL，資料只存在這台裝置。</p>`}
+  </div>`;
+}
+
+function viewWho() {
+  return `<div class="login">
+    <div class="logo">🐥</div>
+    <h1>這台手機是誰在用？</h1>
+    <p class="muted" style="margin:0">選了之後，記帳時會自動帶入你的名字（還是可以改）。</p>
+    ${S.config.people.map(p => `<button class="who-btn" data-act="setMe" data-v="${esc(p)}">${esc(p)}</button>`).join('')}
+  </div>`;
+}
+
+function viewHome() {
+  const all = calc(S.records);
+  const c = calc(S.records.filter(r => inPeriod(r, S.period)));
+  const st = settlement(all);
+  const g = +S.config.goal || 0;
+  const pct = g ? Math.max(0, Math.min(100, all.net / g * 100)) : 0;
+  const recent = sorted(S.records).slice(0, 6);
+  return `
+  <header class="top"><div><div class="hi">嗨，${esc(S.me)}</div><h1>共同基金</h1></div>${refreshBtn()}</header>
+  <section class="hero">
+    <div class="lbl">基金目前總額</div>
+    <div class="big">${money(all.net)}</div>
+    ${g ? `<div class="goal"><div class="bar"><i style="width:${pct}%"></i></div><div class="goal-t"><span>目標 ${money(g)}</span><span>${Math.floor(pct)}%</span></div></div>` : ''}
+  </section>
+  <div class="quick">
+    <button class="qbtn in" data-act="new" data-type="收入">＋ 記收入</button>
+    <button class="qbtn out" data-act="new" data-type="支出">－ 記支出</button>
+  </div>
+  <section class="card settle">
+    ${st ? `<div><div class="lbl">誰欠誰</div><div><b>${esc(st.from)}</b> 應給 <b>${esc(st.to)}</b> <span class="amt-x">${money(st.amt)}</span></div><div class="tiny muted">依兩人手上經手的錢平分計算</div></div>
+      <button class="btn sm" data-act="settle">記一筆結算</button>`
+      : `<div><div class="lbl">誰欠誰</div><div>目前互不相欠 ✓</div></div>`}
+  </section>
+  <section class="card">
+    <div class="card-h"><h2>收支總覽</h2>${seg('period', [['month', '本月'], ['year', '今年'], ['all', '全部']], S.period)}</div>
+    <div class="trio">
+      <div><span class="lbl">收入</span><b class="c-in">${money(c.inc)}</b></div>
+      <div><span class="lbl">支出</span><b class="c-out">${money(c.out)}</b></div>
+      <div><span class="lbl">淨額</span><b>${money(c.net)}</b></div>
+    </div>
+    ${S.config.people.map(p => { const x = c.per[p]; return `<div class="prow"><span class="avatar">${esc(p.slice(0, 1))}</span><span class="pname">${esc(p)}</span><span class="c-in">賺 ${money(x.earn)}</span><span class="c-out">花 ${money(x.spend)}</span></div>`; }).join('')}
+  </section>
+  <section class="card">
+    <div class="card-h"><h2>最近紀錄</h2><button class="link" data-act="tab" data-tab="list">全部明細 →</button></div>
+    ${recent.length ? `<div class="rows">${recent.map(rowHTML).join('')}</div>` : `<div class="empty">還沒有紀錄，按上面的「＋ 記收入」開始吧</div>`}
+  </section>`;
+}
+
+function viewList() {
+  return `<header class="top"><h1>明細</h1>${refreshBtn()}</header>
+  <div class="filters">
+    ${seg('lf', [['all', '全部'], [T.IN, '收入'], [T.OUT, '支出'], [T.X, '結算']], S.lf)}
+    <div class="chips">${['all', ...S.config.people].map(p => `<button class="chip ${S.lw === p ? 'on' : ''}" data-act="seg" data-k="lw" data-v="${esc(p)}">${p === 'all' ? '兩人' : esc(p)}</button>`).join('')}</div>
+    <input class="inp" id="q" type="search" placeholder="搜尋備註、渠道、類別…" value="${esc(S.q)}">
+  </div>
+  <div id="listBody">${listBody()}</div>`;
+}
+function listBody() {
+  const q = S.q.trim().toLowerCase();
+  const list = sorted(S.records).filter(r =>
+    (S.lf === 'all' || r.type === S.lf) &&
+    (S.lw === 'all' || r.who === S.lw || (r.type === T.X && r.tag === S.lw)) &&
+    (!q || (r.note + ' ' + r.tag + ' ' + r.who).toLowerCase().includes(q)));
+  if (!list.length) return `<div class="card empty">沒有符合的紀錄</div>`;
+  const groups = [];
+  for (const r of list) { const d = r.datetime.slice(0, 10); let g = groups[groups.length - 1]; if (!g || g.d !== d) groups.push(g = { d, items: [] }); g.items.push(r); }
+  return groups.map(g => {
+    const net = g.items.reduce((s, r) => s + (r.type === T.IN ? r.amount : r.type === T.OUT ? -r.amount : 0), 0);
+    return `<div class="day-h"><span>${dayLabel(g.d)}</span><span>${net ? (net > 0 ? '+' : '') + money(net) : ''}</span></div><div class="card" style="padding:4px 14px;margin-bottom:6px"><div class="rows">${g.items.map(rowHTML).join('')}</div></div>`;
+  }).join('') + `<div class="tiny muted" style="text-align:center;margin-top:12px">共 ${list.length} 筆 · 點任一筆可修改或刪除</div>`;
+}
+
+function viewStats() {
+  const recs = S.records.filter(r => inPeriod(r, S.statsPeriod));
+  const c = calc(recs);
+  // 近 12 個月
+  const now = new Date(); const months = [];
+  for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ k: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, m: d.getMonth() + 1, inc: 0, out: 0 }); }
+  for (const r of S.records) { const m = months.find(x => r.datetime.startsWith(x.k)); if (!m) continue; if (r.type === T.IN) m.inc += r.amount; if (r.type === T.OUT) m.out += r.amount; }
+  const max = Math.max(1, ...months.map(m => Math.max(m.inc, m.out)));
+  const W = 340, H = 150, bw = 10, slot = W / 12;
+  const bars = months.map((m, i) => {
+    const x = i * slot + slot / 2; const hi = m.inc / max * (H - 20), ho = m.out / max * (H - 20);
+    return `<rect x="${x - bw - 1}" y="${H - hi}" width="${bw}" height="${hi}" rx="3" fill="var(--in)"><title>${m.k} 收入 ${money(m.inc)}</title></rect>
+      <rect x="${x + 1}" y="${H - ho}" width="${bw}" height="${ho}" rx="3" fill="var(--out)"><title>${m.k} 支出 ${money(m.out)}</title></rect>
+      <text x="${x}" y="${H + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${m.m}月</text>`;
+  }).join('');
+  const brk = (map, color) => {
+    const arr = Object.entries(map).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    if (!arr.length) return `<div class="empty">這段期間沒有資料</div>`;
+    const mx = arr[0][1]; const tot = arr.reduce((s, [, v]) => s + v, 0);
+    return `<div class="brk">${arr.map(([k, v]) => `<div class="brk-r"><span>${esc(k)}</span><span class="t"><i style="width:${v / mx * 100}%;background:${color}"></i></span><b>${money(v)} <span class="tiny muted">${Math.round(v / tot * 100)}%</span></b></div>`).join('')}</div>`;
+  };
+  const byCh = {}, byCat = {}, byP = {};
+  for (const r of recs) {
+    if (r.type === T.IN) { byCh[r.tag || '未分類'] = (byCh[r.tag || '未分類'] || 0) + r.amount; byP[r.who] = (byP[r.who] || 0) + r.amount; }
+    if (r.type === T.OUT) byCat[r.tag || '未分類'] = (byCat[r.tag || '未分類'] || 0) + r.amount;
+  }
+  return `<header class="top"><h1>統計</h1>${refreshBtn()}</header>
+  <section class="card chart">
+    <div class="card-h"><h2>近 12 個月收支</h2></div>
+    <svg viewBox="0 0 ${W} ${H + 22}" role="img" aria-label="近12個月收入支出長條圖"><line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--line)"/>${bars}</svg>
+    <div class="legend"><span><i style="background:var(--in)"></i>收入</span><span><i style="background:var(--out)"></i>支出</span></div>
+  </section>
+  <div style="margin:4px 0 14px">${seg('statsPeriod', [['month', '本月'], ['year', '今年'], ['all', '全部']], S.statsPeriod)}</div>
+  <section class="card"><div class="trio" style="margin:0">
+    <div><span class="lbl">收入</span><b class="c-in">${money(c.inc)}</b></div>
+    <div><span class="lbl">支出</span><b class="c-out">${money(c.out)}</b></div>
+    <div><span class="lbl">淨額</span><b>${money(c.net)}</b></div></div></section>
+  <section class="card"><div class="card-h"><h2>收入渠道</h2></div>${brk(byCh, 'var(--in)')}</section>
+  <section class="card"><div class="card-h"><h2>誰賺多少</h2></div>${brk(byP, 'var(--acc)')}</section>
+  <section class="card"><div class="card-h"><h2>支出類別</h2></div>${brk(byCat, 'var(--out)')}</section>`;
+}
+
+function viewSettings() {
+  if (!S.draft) S.draft = JSON.parse(JSON.stringify(S.config));
+  const D = S.draft;
+  const tagList = (k, title) => `<div class="set-sec"><div class="lbl" style="margin-bottom:8px">${title}</div>
+    <div class="chips">${D[k].map((t, i) => `<button class="chip" data-act="rmTag" data-k="${k}" data-i="${i}">${esc(t)}<span class="x">×</span></button>`).join('')}</div>
+    <div class="inline-add"><input class="inp" id="add-${k}" placeholder="新增…"><button class="btn" data-act="addSetTag" data-k="${k}">新增</button></div></div>`;
+  return `<header class="top"><h1>設定</h1></header>
+  <section class="card">
+    <div class="set-sec"><div class="lbl" style="margin-bottom:8px">這台手機是誰在用</div>
+      <div class="chips">${S.config.people.map(p => `<button class="chip ${S.me === p ? 'on' : ''}" data-act="setMe" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+  </section>
+  <section class="card">
+    <div class="set-sec"><div class="lbl" style="margin-bottom:8px">兩人的名字（改名會一併更新舊紀錄）</div>
+      <div class="row2"><input class="inp" data-dr="people.0" value="${esc(D.people[0])}"><input class="inp" data-dr="people.1" value="${esc(D.people[1])}"></div></div>
+    ${tagList('channels', '收入渠道')}
+    ${tagList('categories', '支出類別')}
+    <div class="set-sec"><div class="lbl" style="margin-bottom:8px">存錢目標（0 = 不顯示）</div>
+      <input class="inp" data-dr="goal" inputmode="numeric" value="${esc(D.goal || '')}" placeholder="例如 100000"></div>
+    <button class="btn primary block" data-act="saveCfg" ${S.busy ? 'disabled' : ''}>${S.busy ? '儲存中…' : '儲存設定'}</button>
+    <p class="tiny muted" style="margin:8px 0 0">刪掉渠道或類別不會影響舊紀錄。</p>
+  </section>
+  <section class="card btn-col">
+    <div class="lbl">資料</div>
+    ${S.sheetUrl ? `<a class="btn block" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">打開 Google 試算表（原始資料）</a>` : ''}
+    <button class="btn block" data-act="csv">匯出 CSV（Excel 可開）</button>
+  </section>
+  <section class="card btn-col">
+    <div class="lbl">安全</div>
+    <input class="inp" id="oldpw" type="password" placeholder="目前密碼">
+    <input class="inp" id="newpw" type="password" placeholder="新密碼（至少 4 個字）">
+    <button class="btn block" data-act="changePw">更換共用密碼</button>
+    <p class="tiny muted" style="margin:0">換密碼後，兩人的手機都要重新輸入一次。</p>
+    <button class="btn block danger" data-act="logout">登出這台裝置</button>
+  </section>`;
+}
+
+function nav() {
+  const t = [['home', '首頁', ICON.home], ['list', '明細', ICON.list], ['stats', '統計', ICON.chart], ['settings', '設定', ICON.gear]];
+  return `<nav class="tabs"><div class="in">${t.map(([k, n, i]) => `<button class="${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${i}<span>${n}</span></button>`).join('')}</div></nav>`;
+}
+
+function render() {
+  const app = $('#app');
+  if (!S.authed) { app.innerHTML = viewLogin(); return; }
+  if (!S.me || !S.config.people.includes(S.me)) { app.innerHTML = viewWho(); return; }
+  const v = { home: viewHome, list: viewList, stats: viewStats, settings: viewSettings }[S.tab] || viewHome;
+  app.innerHTML = `<main class="wrap">${v()}</main>${nav()}`;
+}
+
+/* ================= 記帳視窗 ================= */
+function viewEditor() {
+  const e = S.ed; const isX = e.type === T.X;
+  const tags = e.type === T.IN ? S.config.channels : S.config.categories;
+  const tagTitle = e.type === T.IN ? '渠道' : '類別';
+  const tagsShown = e.tag && !tags.includes(e.tag) ? [...tags, e.tag] : tags;
+  return `<div class="backdrop" data-act="closeEd"></div>
+  <div class="sheet ${S.edAnim ? 'anim' : ''}" role="dialog" aria-label="記一筆">
+    <div class="grab"></div>
+    <div class="sheet-h"><h2>${e.id ? '修改紀錄' : '記一筆'}</h2><button class="link" data-act="closeEd">取消</button></div>
+    <div class="seg typeseg">${[[T.IN, 't-in', '收入'], [T.OUT, 't-out', '支出'], [T.X, 't-x', '結算轉帳']].map(([v, c, n]) => `<button class="${c} ${e.type === v ? 'on' : ''}" data-act="edType" data-v="${v}">${n}</button>`).join('')}</div>
+    <label class="amt-in"><span>$</span><input id="ed-amount" data-ed="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="${esc(e.amount)}" autocomplete="off"></label>
+    <div class="field"><div class="lbl">${isX ? '誰轉出' : e.type === T.IN ? '誰賺的' : '誰付的'}</div>
+      <div class="chips">${S.config.people.map(p => `<button class="chip ${e.who === p ? 'on' : ''}" data-act="edWho" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+    ${isX ? `<div class="field"><div class="lbl">轉給</div><div style="font-weight:600;padding:4px 0">${esc(e.tag)}</div></div>`
+      : `<div class="field"><div class="lbl">${tagTitle}</div>
+      <div class="chips">${tagsShown.map(t => `<button class="chip ${e.tag === t ? 'on' : ''}" data-act="edTag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}
+        <button class="chip add" data-act="edAddToggle">＋ 新增${tagTitle}</button></div>
+      ${S.edAdd ? `<div class="inline-add"><input class="inp" id="ed-newtag" placeholder="新的${tagTitle}名稱"><button class="btn" data-act="edAddTag">加入</button></div>` : ''}</div>`}
+    <div class="field"><div class="lbl">日期時間</div><input class="inp" type="datetime-local" data-ed="datetime" value="${esc(e.datetime)}"></div>
+    <div class="field"><div class="lbl">備註（可不填）</div><input class="inp" data-ed="note" value="${esc(e.note)}" placeholder="${isX ? '例如：12 月結算' : '例如：客戶名稱、訂單編號'}"></div>
+    ${isX ? '' : `<div class="field"><div class="lbl">收據 / 截圖（可不放）</div><div class="receipt">
+      ${e.receipt ? `<a class="link" href="${esc(e.receipt)}" target="_blank" rel="noopener">查看收據</a><button class="btn sm" data-act="edRmReceipt">移除</button>`
+        : S.edUploading ? `<span class="muted">上傳中…</span>`
+        : `<label class="btn sm file-btn">📷 加照片<input type="file" accept="image/*" id="ed-file"></label>`}</div></div>`}
+    <div class="actions">
+      <button class="btn primary" data-act="edSave" ${S.edBusy || S.edUploading ? 'disabled' : ''}>${S.edBusy ? '儲存中…' : '儲存'}</button>
+      ${e.id ? `<button class="btn danger" data-act="edDelete" ${S.edBusy ? 'disabled' : ''}>${S.edDel ? '確定刪除？' : '刪除'}</button>` : ''}
+    </div>
+    ${e.id ? `<div class="hist">${histHTML()}</div>` : ''}
+  </div>`;
+}
+const FIELD = { amount: '金額', who: '人', tag: '渠道/類別', note: '備註', datetime: '時間', type: '類型', receipt: '收據' };
+function histHTML() {
+  if (!S.edHist) return '讀取修改紀錄…';
+  if (!S.edHist.length) return '沒有修改紀錄';
+  return '修改紀錄<br>' + S.edHist.map(h => {
+    let diff = '';
+    if (h.action === '修改') {
+      try { const a = JSON.parse(h.before), b = JSON.parse(h.after); diff = Object.keys(FIELD).filter(k => String(a[k]) !== String(b[k])).map(k => `${FIELD[k]} ${k === 'amount' ? money(a[k]) : a[k] || '—'} → ${k === 'amount' ? money(b[k]) : b[k] || '—'}`).join('，'); } catch (e) {}
+    }
+    return `<div>${esc(showDT(h.time))} · ${esc(h.by)} ${esc(h.action)}${diff ? '：' + esc(diff) : ''}</div>`;
+  }).join('');
+}
+function renderModal() {
+  const m = $('#modal');
+  if (!S.ed) { m.innerHTML = ''; document.body.style.overflow = ''; return; }
+  const sc = m.querySelector('.sheet') ? m.querySelector('.sheet').scrollTop : 0;
+  m.innerHTML = viewEditor();
+  m.querySelector('.sheet').scrollTop = sc;
+  S.edAnim = false;
+  document.body.style.overflow = 'hidden';
+}
+function openEditor(rec) {
+  S.ed = rec; S.edAdd = false; S.edBusy = false; S.edDel = false; S.edUploading = false; S.edAnim = true; S.edHist = null;
+  renderModal();
+  if (rec.id) call('api_history', S.pass, rec.id).then(h => { S.edHist = h; if (S.ed && S.ed.id === rec.id) { const el = $('.hist'); if (el) el.innerHTML = histHTML(); } }).catch(() => {});
+  else setTimeout(() => { const a = $('#ed-amount'); if (a) a.focus(); }, 280);
+}
+
+async function compress(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const s = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.8);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function exportCSV() {
+  const head = ['日期時間', '類型', '誰', '金額', '渠道/類別(轉帳:轉給)', '備註', '收據', '建立者'];
+  const rows = sorted(S.records).map(r => [r.datetime.replace('T', ' '), r.type, r.who, r.amount, r.tag, r.note, r.receipt, r.createdBy]);
+  const csv = [head, ...rows].map(a => a.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `共同基金_${nowLocal().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ================= 動作 ================= */
+const A = {
+  async login() {
+    if (S.busy) return;
+    const pw = $('#pw').value.trim(); S.err = '';
+    const first = S.hasPass ? null : { pw2: $('#pw2').value.trim(), n1: $('#n1').value.trim(), n2: $('#n2').value.trim() };
+    const fail = m => { S.err = m; S.busy = false; render(); };
+    if (!pw) return fail('請輸入密碼');
+    S.busy = true; render();
+    try {
+      if (!S.hasPass) {
+        const { pw2, n1, n2 } = first;
+        if (pw.length < 4) return fail('密碼至少 4 個字');
+        if (pw !== pw2) return fail('兩次密碼不一樣');
+        if (!n1 || !n2 || n1 === n2) return fail('請填兩個不同的名字');
+        await call('api_setPass', '', pw);
+        S.pass = pw; LS.set('pass', pw);
+        await load();
+        S.config = await call('api_saveConfig', pw, Object.assign({}, S.config, { people: [n1, n2] }), n1);
+        S.me = n1; LS.set('me', n1);
+      } else {
+        S.pass = pw; await load(); LS.set('pass', pw);
+      }
+      S.authed = true; S.busy = false; render();
+    } catch (e) { S.pass = null; fail(isAuthErr(e) ? '密碼不對' : errMsg(e)); }
+  },
+  setMe(d) { S.me = d.v; LS.set('me', d.v); render(); toast(`這台手機設定為「${d.v}」`); },
+  tab(d) { S.tab = d.tab; LS.set('tab', d.tab); if (d.tab === 'settings') S.draft = null; render(); window.scrollTo(0, 0); },
+  seg(d) { S[d.k] = d.v; if (d.k === 'period') LS.set('period', d.v); render(); },
+  async reload() {
+    const b = $('#refresh'); if (b) b.classList.add('spin');
+    try { await load(); render(); toast('已更新'); } catch (e) { handleErr(e); render(); }
+  },
+  new(d) { const t = d.type; openEditor({ type: t, amount: '', who: S.me, tag: '', datetime: nowLocal(), note: '', receipt: '' }); },
+  settle() {
+    const st = settlement(calc(S.records)); if (!st) return;
+    openEditor({ type: T.X, amount: String(st.amt), who: st.from, tag: st.to, datetime: nowLocal(), note: '結算', receipt: '' });
+  },
+  edit(d) { const r = S.records.find(x => x.id === d.id); if (r) openEditor(Object.assign({}, r, { amount: String(r.amount), datetime: r.datetime.slice(0, 16) })); },
+  closeEd() { S.ed = null; renderModal(); },
+  edType(d) { const e = S.ed; if (e.type === d.v) return; e.type = d.v; e.tag = d.v === T.X ? other(e.who) : ''; S.edAdd = false; renderModal(); },
+  edWho(d) { S.ed.who = d.v; if (S.ed.type === T.X) S.ed.tag = other(d.v); renderModal(); },
+  edTag(d) { S.ed.tag = d.v; renderModal(); },
+  edAddToggle() { S.edAdd = !S.edAdd; renderModal(); if (S.edAdd) $('#ed-newtag').focus(); },
+  async edAddTag() {
+    const v = $('#ed-newtag').value.trim(); if (!v) return;
+    const k = S.ed.type === T.IN ? 'channels' : 'categories';
+    if (!S.config[k].includes(v)) {
+      const cfg = JSON.parse(JSON.stringify(S.config)); cfg[k].push(v);
+      S.config = cfg; // 先更新畫面，背景存檔
+      call('api_saveConfig', S.pass, cfg, S.me).then(c => { S.config = c; S.draft = null; }).catch(handleErr);
+    }
+    S.ed.tag = v; S.edAdd = false; renderModal();
+  },
+  edRmReceipt() { S.ed.receipt = ''; renderModal(); },
+  async edSave() {
+    const e = S.ed;
+    const amt = Math.round(+String(e.amount).replace(/[^\d.]/g, ''));
+    if (!(amt > 0)) return toast('請輸入金額');
+    if (e.type !== T.X && !e.tag) return toast(e.type === T.IN ? '請選渠道' : '請選類別');
+    if (!e.datetime) return toast('請選日期時間');
+    S.edBusy = true; renderModal();
+    try {
+      const saved = await call('api_save', S.pass, { id: e.id || '', type: e.type, datetime: e.datetime, who: e.who, amount: amt, tag: e.tag, note: e.note, receipt: e.receipt }, S.me);
+      const i = S.records.findIndex(r => r.id === saved.id);
+      if (i >= 0) S.records[i] = saved; else S.records.push(saved);
+      S.ed = null; renderModal(); render();
+      toast(e.id ? '已修改' : `已記下 ${e.type} ${money(amt)}`);
+    } catch (err) { S.edBusy = false; renderModal(); handleErr(err); }
+  },
+  async edDelete() {
+    if (!S.edDel) { S.edDel = true; renderModal(); return; }
+    S.edBusy = true; renderModal();
+    try {
+      await call('api_delete', S.pass, S.ed.id, S.me);
+      S.records = S.records.filter(r => r.id !== S.ed.id);
+      S.ed = null; renderModal(); render(); toast('已刪除（試算表裡仍保留紀錄）');
+    } catch (err) { S.edBusy = false; renderModal(); handleErr(err); }
+  },
+  rmTag(d) { S.draft[d.k].splice(+d.i, 1); render(); },
+  addSetTag(d) { const el = $('#add-' + d.k); const v = el.value.trim(); if (v && !S.draft[d.k].includes(v)) S.draft[d.k].push(v); render(); const n = $('#add-' + d.k); if (n) n.focus(); },
+  async saveCfg() {
+    const D = S.draft;
+    if (!D.people[0].trim() || !D.people[1].trim() || D.people[0].trim() === D.people[1].trim()) return toast('請填兩個不同的名字');
+    const meIdx = S.config.people.indexOf(S.me);
+    S.busy = true; render();
+    try {
+      S.config = await call('api_saveConfig', S.pass, D, S.me);
+      if (meIdx >= 0) { S.me = S.config.people[meIdx]; LS.set('me', S.me); }
+      await load(); S.draft = null; S.busy = false; render(); toast('設定已儲存');
+    } catch (e) { S.busy = false; render(); handleErr(e); }
+  },
+  csv() { exportCSV(); },
+  async changePw() {
+    const o = $('#oldpw').value, n = $('#newpw').value.trim();
+    if (n.length < 4) return toast('新密碼至少 4 個字');
+    try { await call('api_setPass', o, n); S.pass = n; LS.set('pass', n); $('#oldpw').value = $('#newpw').value = ''; toast('密碼已更換'); }
+    catch (e) { toast(isAuthErr(e) ? '目前密碼不對' : '出錯了：' + errMsg(e)); }
+  },
+  logout() { LS.del('pass'); LS.del('me'); S.pass = null; S.me = null; S.authed = false; S.err = ''; render(); }
+};
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act; if (!A[act]) return;
+  if (act !== 'edDelete' && S.edDel) S.edDel = false;
+  A[act](el.dataset);
+});
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.dataset.ed) { S.ed[t.dataset.ed] = t.dataset.ed === 'amount' ? t.value.replace(/\D/g, '') : t.value; if (t.dataset.ed === 'amount' && t.value !== S.ed.amount) t.value = S.ed.amount; }
+  else if (t.id === 'q') { S.q = t.value; $('#listBody').innerHTML = listBody(); }
+  else if (t.dataset.dr) { const [k, i] = t.dataset.dr.split('.'); if (i != null) S.draft[k][+i] = t.value; else S.draft[k] = t.value.replace(/\D/g, ''); }
+});
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return;
+  const id = ev.target.id;
+  if (id === 'pw' || id === 'pw2' || id === 'n2') A.login();
+  if (id === 'ed-newtag') A.edAddTag();
+  if (id && id.startsWith('add-')) A.addSetTag({ k: id.slice(4) });
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'ed-file' || !ev.target.files[0]) return;
+  S.edUploading = true; renderModal();
+  try { const data = await compress(ev.target.files[0]); const url = await call('api_upload', S.pass, data, 'receipt_' + Date.now() + '.jpg'); if (S.ed) S.ed.receipt = url; }
+  catch (e) { handleErr(e); }
+  S.edUploading = false; renderModal();
+});
+// 回到 App 時自動抓最新資料（看到對方剛記的）
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.authed && !S.ed) load().then(render).catch(() => {});
+});
+
+/* ================= 啟動 ================= */
+A.retry = () => init();
+init();
+async function init() {
+  S.loading = true; S.err = ''; S.connErr = false; render();
+  if (S.pass) {
+    try { await load(); S.authed = true; S.loading = false; render(); return; }
+    catch (e) { if (isAuthErr(e)) { LS.del('pass'); S.pass = null; } else { S.err = errMsg(e); S.connErr = true; } }
+  }
+  if (!S.connErr) {
+    try { S.hasPass = (await call('api_status')).hasPass; } catch (e) { S.err = errMsg(e); S.connErr = true; }
+  }
+  S.loading = false; render();
+}
+</script>
+</body>
+</html>
